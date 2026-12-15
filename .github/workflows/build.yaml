@@ -18,6 +18,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: luuppiry/actions/cf-ssh@v0.1.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          cf-client-id: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          cf-client-secret: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          known-hosts: ${{ secrets.VPS_KNOWN_HOSTS }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -43,18 +52,15 @@ jobs:
             BUILDKIT_INLINE_CACHE=1
           platforms: linux/amd64
           provenance: false
+
       - name: Deploy to Production
-        uses: appleboy/ssh-action@master
-        with:
-          host: ${{ secrets.HOST }}
-          username: ${{ secrets.USERNAME }}
-          key: ${{ secrets.KEY }}
-          port: ${{ secrets.PORT }}
-          script: |
-            cd luuppi-notifier/compose
-            git fetch
-            git reset --hard origin/main
-            docker login -u ${{ secrets.REGISTRY_USERNAME }} -p ${{ secrets.REGISTRY_PASSWORD }} ${{ secrets.REGISTRY }}
-            docker pull ${{ secrets.REGISTRY }}/luuppi-notifier:latest
-            docker compose -f docker-compose.yaml down
-            docker compose -f docker-compose.yaml up -d
+        run: |
+          ssh deploy 'bash -se' <<'EOF'
+          cd luuppi-notifier/compose
+          git fetch
+          git reset --hard origin/main
+          echo "${{ secrets.REGISTRY_PASSWORD }}" | docker login -u "${{ secrets.REGISTRY_USERNAME }}" --password-stdin ${{ secrets.REGISTRY }}
+          docker pull ${{ secrets.REGISTRY }}/luuppi-notifier:latest
+          docker compose -f docker-compose.yaml down
+          docker compose -f docker-compose.yaml up -d
+          EOF
